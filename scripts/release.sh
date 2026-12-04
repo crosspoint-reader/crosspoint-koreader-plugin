@@ -32,6 +32,10 @@ trap 'rm -f "$notes"' EXIT
 cat > "$notes" <<NOTES
 Install by extracting crosspoint-koreader.zip into KOReader's plugins folder and restarting KOReader. The plugin is now named **CrossPoint Sync**, with **Last sync result** in its menu. Existing account settings are preserved.
 
+Carries KOReader's **Finished** status over to CrossPoint Sync (#180). Books you mark Finished in KOReader are now marked Finished on the server, dated by the day KOReader saved the mark, instead of staying Paused or Reading. Automatic syncs send the open book's mark; **Sync all reading history now** sends the marks of every book in KOReader's history. A status you set in the app after that day, or a re-read synced since, takes precedence. Books without a status are not resent after updating the plugin. Finished status needs a CrossPoint Sync server newer than v0.4.0; older servers ignore it and the rest of the sync works as before. Finishes are not passed on to Hardcover or other linked services.
+
+This is the first release from the new crosspoint-koreader-plugin repository. Earlier versions are mirrored here with identical ZIPs.
+
 Fixes "Book file is missing" errors filling the **Sync all highlights and bookmarks** result (#130). Books that are still in KOReader's reading history but have been deleted from the device are now skipped without being reported. Unreadable, legacy or incomplete metadata is still listed.
 
 Fixes "Saved metadata is missing" errors in the same result (#130). Books still on the device that KOReader has no saved metadata for, for example after their book settings were reset, have no saved highlights or bookmarks and are now skipped without being reported.
@@ -66,7 +70,7 @@ Validated with Lua/LuaJIT sync checks and real-process responsiveness tests cove
 
 [Setup and usage instructions](https://github.com/$repo/blob/$tag/crosspoint.koplugin/README.md)
 
-Use CrossPoint Sync server v0.2.0 or newer for this release. Plugin installation alone does not update the server.
+Use CrossPoint Sync server v0.2.0 or newer for this release (newer than v0.4.0 for Finished status). Plugin installation alone does not update the server.
 NOTES
 # Marked Latest so releases/latest/download/crosspoint-koreader.zip always serves the newest plugin.
 gh release create "$tag" dist/crosspoint-koreader.zip \

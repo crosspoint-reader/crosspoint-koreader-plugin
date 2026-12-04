@@ -11,7 +11,7 @@ once; there is no need to open its menu for everyday syncing.
 (the latest release; older versions are on the
 [releases page](https://github.com/crosspoint-reader/crosspoint-koreader-plugin/releases)).
 
-1. Use CrossPoint Sync server v0.2.0 or newer. Installing the plugin does not update the server.
+1. Use CrossPoint Sync server v0.2.0 or newer (newer than v0.4.0 to carry over Finished status). Installing the plugin does not update the server.
 2. Extract the ZIP into KOReader's `plugins` folder so the resulting path is
    `koreader/plugins/crosspoint.koplugin/main.lua`. Restart KOReader and enable
    **CrossPoint Sync** in plugin management if needed.
