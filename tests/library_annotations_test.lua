@@ -21,8 +21,8 @@ package.preload["docsettings"] = function() return {
     open = function() error("Must not open or rewrite KOReader settings") end,
 } end
 package.preload["libs/libkoreader-lfs"] = function() return { attributes = exists } end
-local Library = dofile("koreader/crosspoint.koplugin/library_annotations.lua")
-local Annotations = dofile("koreader/crosspoint.koplugin/annotations.lua")
+local Library = dofile("crosspoint.koplugin/library_annotations.lua")
+local Annotations = dofile("crosspoint.koplugin/annotations.lua")
 local hash = string.rep("a", 32)
 local digest = function(value) return value end
 local metadata = 'return {partial_md5_checksum="' .. hash .. '",doc_pages=100,annotations={' ..
@@ -71,7 +71,7 @@ fixture("finished.epub", 'return {partial_md5_checksum="' .. string.rep("C", 32)
 -- An older copy of the same book later in history must not replace the newer status.
 fixture("old-copy.epub", 'return {partial_md5_checksum="' .. string.rep("c", 32) .. '",summary={status="reading",modified="2026-09-01"}}')
 write("history.lua", 'return {' .. table.concat(history, ',') .. ',{file="' .. root .. '/finished.epub"},{file="' .. root .. '/old-copy.epub"}}')
-local Sync = dofile("koreader/crosspoint.koplugin/sync.lua")
+local Sync = dofile("crosspoint.koplugin/sync.lua")
 local statuses = Library.summaries(Sync.summary)
 assert(statuses[string.rep("c", 32)].status == "complete" and not statuses[hash])
 assert(exists(root .. '/valid.epub'))

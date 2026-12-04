@@ -1,11 +1,11 @@
 -- Opt-in integration probe using real Turbo/LuaSocket/LuaSec, no credentials or user data.
--- Usage: luajit koreader/tests/live_transport_test.lua https://HOST/api/v1/stats/koreader CA_BUNDLE
+-- Usage: luajit tests/live_transport_test.lua https://HOST/api/v1/stats/koreader CA_BUNDLE
 assert(arg[1] and arg[2], "Provide an HTTPS stats endpoint and CA bundle")
 assert(arg[1]:match("^https://") and not arg[1]:find("@"), "Use an HTTPS URL without credentials")
 TURBO_SSL = true
 __TURBO_USE_LUASOCKET__ = true
 local turbo = require("turbo")
-dofile("koreader/crosspoint.koplugin/transport.lua").install(turbo)
+dofile("crosspoint.koplugin/transport.lua").install(turbo)
 local loop = turbo.ioloop.IOLoop()
 local passed, failure
 loop:add_callback(function()

@@ -1,0 +1,17 @@
+{
+  "name": "crosspoint-koreader-plugin",
+  "private": true,
+  "description": "CrossPoint Sync for KOReader: uploads reading history, highlights, notes and bookmarks to a CrossPoint Sync server.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/package.mjs",
+    "test": "npm run test:lua && npm run test:release",
+    "test:lua": "lua tests/sync_test.lua && luajit tests/library_annotations_test.lua && luajit tests/background_test.lua && luajit tests/transport_test.lua",
+    "test:release": "node --test tests/release.test.mjs",
+    "release": "bash scripts/release.sh"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

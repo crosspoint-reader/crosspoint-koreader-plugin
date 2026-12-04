@@ -1,5 +1,5 @@
 local ffi = require("ffi")
-local Transport = dofile("koreader/crosspoint.koplugin/transport.lua")
+local Transport = dofile("crosspoint.koplugin/transport.lua")
 local handshakes = 0
 local turbo = { crypto = { ssl_do_handshake = function(stream)
     handshakes = handshakes + 1

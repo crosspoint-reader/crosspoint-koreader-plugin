@@ -2,8 +2,8 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
-if [[ $# != 1 || ! $1 =~ ^koreader-v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo 'Usage: npm run release:koreader -- koreader-v0.1.0' >&2
+if [[ $# != 1 || ! $1 =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo 'Usage: npm run release -- v0.1.0' >&2
   exit 1
 fi
 tag=$1
@@ -24,8 +24,8 @@ if [[ -n $remote_tag ]]; then
   echo "Tag already exists on GitHub: $tag. Use a new version." >&2
   exit 1
 fi
-npm run test:koreader
-npm run build:koreader
+npm run test:lua
+npm run build
 
 notes=$(mktemp)
 trap 'rm -f "$notes"' EXIT
@@ -64,11 +64,11 @@ Fixes the UI freeze in plugin 0.2.1: uploads now run in a separate background pr
 
 Validated with Lua/LuaJIT sync checks and real-process responsiveness tests covering delayed work, cancellation, worker crashes, deadlines and checkpoint recovery. Full KOReader emulator and real-device testing are still needed.
 
-[Setup and usage instructions](https://github.com/$repo/blob/$tag/koreader/crosspoint.koplugin/README.md)
+[Setup and usage instructions](https://github.com/$repo/blob/$tag/crosspoint.koplugin/README.md)
 
 Use CrossPoint Sync server v0.2.0 or newer for this release. Plugin installation alone does not update the server.
 NOTES
-# Keep plugin releases separate from the server's v* releases and Latest pointer.
+# Marked Latest so releases/latest/download/crosspoint-koreader.zip always serves the newest plugin.
 gh release create "$tag" dist/crosspoint-koreader.zip \
-  --repo "$repo" --target "$commit" --latest=false \
-  --title "CrossPoint Sync for KOReader ${tag#koreader-v}" --notes-file "$notes"
+  --repo "$repo" --target "$commit" --latest \
+  --title "CrossPoint Sync for KOReader ${tag#v}" --notes-file "$notes"

@@ -1,4 +1,4 @@
-local Sync = dofile("koreader/crosspoint.koplugin/sync.lua")
+local Sync = dofile("crosspoint.koplugin/sync.lua")
 local hash = string.rep("a", 32)
 assert(Sync.server(" https://example.com/reading/ ") == "https://example.com/reading")
 assert(Sync.server("http://localhost:1422") == "http://localhost:1422")
@@ -149,7 +149,7 @@ require("turbo").ioloop = { IOLoop = function()
 end }
 UI.initLooper = function() error("Plugin must not start the UI network loop") end
 UI.setInputTimeout = function() error("Plugin must not change UI input timeouts") end
-local Plugin = dofile("koreader/crosspoint.koplugin/main.lua")
+local Plugin = dofile("crosspoint.koplugin/main.lua")
 local function instance()
     local plugin = Plugin:new{ ui = { menu = { registerToMainMenu = function() end }, statistics = { insertDB = function() end } } }
     plugin:init()
@@ -313,7 +313,7 @@ assert(not saved.sent and not saved.last_sync)
 settings = plugin.settings
 
 -- A listener failure cannot interfere with KOSync or stack another wrapper.
-local Hook = dofile("koreader/crosspoint.koplugin/progress_hook.lua")
+local Hook = dofile("crosspoint.koplugin/progress_hook.lua")
 local wrapper = ProgressClient.update_progress
 Hook.attach(ProgressClient, function() error("stats unavailable") end)
 assert(ProgressClient.update_progress == wrapper)
@@ -329,7 +329,7 @@ print("KOReader plugin checks passed: manual and automatic sync, callbacks, retr
 
 -- Annotation uploads run through the same authenticated coroutine, in batches,
 -- and only acknowledged batches are remembered.
-local Annotations = dofile("koreader/crosspoint.koplugin/annotations.lua")
+local Annotations = dofile("crosspoint.koplugin/annotations.lua")
 local function annotation_ui(entries)
     return {
         doc_settings = { readSetting = function() return hash end },

@@ -73,7 +73,7 @@ package.preload["datastorage"] = function() return {
 os.tmpname = function()
     error("System temporary directory unavailable on Android")
 end
-local Background = dofile("koreader/crosspoint.koplugin/background.lua")
+local Background = dofile("crosspoint.koplugin/background.lua")
 local function pump(until_done)
     local heartbeat, deadline = 0, now() + 5
     while not until_done() do

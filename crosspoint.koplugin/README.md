@@ -16,7 +16,8 @@ highlight connectors and microblog posting settings.
 
 1. Update your CrossPoint Sync server to a version containing the
    `/api/v1/stats/koreader` endpoint. Older servers will return an error.
-2. Unzip `crosspoint-koreader.zip` into KOReader's `plugins` folder. You should have
+2. Download [`crosspoint-koreader.zip`](https://github.com/crosspoint-reader/crosspoint-koreader-plugin/releases/latest/download/crosspoint-koreader.zip)
+   from the latest release and unzip it into KOReader's `plugins` folder. You should have
    `koreader/plugins/crosspoint.koplugin/main.lua`, without an extra nested folder.
 3. Restart KOReader. Enable **CrossPoint Sync** in plugin management if needed.
 4. In KOReader's main menu, open **CrossPoint Sync → Set up server and account**.
@@ -185,34 +186,33 @@ when updating the plugin. Other plugin files use the repository's MIT license.
 From the repository root:
 
 ```sh
-npm run build:koreader
-npm run test:koreader
-npx vitest run test/koreader-sync.test.ts test/koinsight-import.test.ts
+npm run build
+npm test
 ```
 
-The ZIP is written to `dist/crosspoint-koreader.zip`. Tests require Lua and LuaJIT.
+The ZIP is written to `dist/crosspoint-koreader.zip`. Tests require Node, Lua and LuaJIT.
 The sync suite mocks UI and HTTP responses, including retries and partial batches.
 The background suite uses real OS child processes and a delayed worker to verify
 that UI polling continues, plus cancellation, deadlines, worker crashes, checkpoint
 recovery, and cleanup. A transport suite forces partial writes and checks that large request bodies arrive
 exactly once without dropped bytes, while genuine failures still close the socket.
-All suites run in CI and the release script.
+All suites run in CI and the release script. The server side of the sync is tested
+in the [CrossPoint Sync](https://github.com/crosspoint-reader/crosspoint-sync) repository.
 
 These checks do not emulate Kobo hardware or exercise KOReader's full UI, network,
 and TLS stack. Real-device page turns, Wi-Fi and suspend/resume still need testing.
 
 To publish an installable ZIP as a tagged GitHub release, commit and push the
-release first, then run `npm run release:koreader -- koreader-v0.1.0` with a new
-version. This runs tests, builds the ZIP, creates the tag at that commit, and
-publishes immediately through the authenticated GitHub CLI. See the repository
-README for prerequisites.
+release first, then run `npm run release -- v0.1.0` with a new version. This runs
+tests, builds the ZIP, creates the tag at that commit, and publishes immediately
+through the authenticated GitHub CLI. See the repository README for prerequisites.
 
 ### Live transport verification
 
 With Turbo 2.1.5, LuaSocket and LuaSec available in the LuaJIT module paths, run:
 
 ```sh
-luajit koreader/tests/live_transport_test.lua https://sync.crosspointreader.com/api/v1/stats/koreader koreader/crosspoint.koplugin/cacert.pem
+luajit tests/live_transport_test.lua https://sync.crosspointreader.com/api/v1/stats/koreader crosspoint.koplugin/cacert.pem
 ```
 
 This opt-in probe sends three synthetic unauthenticated requests (100 bytes,
