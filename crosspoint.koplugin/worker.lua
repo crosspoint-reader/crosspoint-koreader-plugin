@@ -13,10 +13,12 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
     local conn, looper, ok_result, error_result
     local synced = 0
     local skipped, failed, annotation_skipped = {}, {}, {}
-    local annotation_books, annotation_updates = 0, 0
+    local annotation_books, annotation_updates, progress = 0, 0, 0
+    -- Each checkpoint also shows the parent that uploads are still being acknowledged.
     local function acknowledged()
+        progress = progress + 1
         checkpoint({ ok = false, result = "Sync interrupted. Retry after the next Progress sync.",
-            sent = sent, annotation_sent = annotation_sent })
+            sent = sent, annotation_sent = annotation_sent, progress = progress })
     end
     local ok, err = pcall(function()
         TURBO_SSL = true
@@ -104,6 +106,7 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
                             error(detail or ("Server returned HTTP " .. tostring(response.code) .. ". Check your account and server version."), 0)
                         end
                         if not decoded or not Sync.acknowledged(result, batch) then error("Server did not acknowledge the history. Update CrossPoint Sync and retry.", 0) end
+                        acknowledged()
                     end
                     return true
                 end

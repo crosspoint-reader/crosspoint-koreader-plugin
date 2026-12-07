@@ -49,7 +49,7 @@ finish. The UI captures the current book's annotations before starting the worke
 the worker reads history through its own read-only SQLite connection. Only the
 parent process updates plugin settings.
 
-Suspend/exit cancels the worker, and a five-minute deadline stops stuck jobs.
+Suspend/exit cancels the worker, and a job that gets nothing acknowledged for five minutes is stopped.
 Acknowledged batches are checkpointed so interrupted uploads can retry safely.
 Only one worker runs at a time. TLS verification stays enabled.
 Worker failures, suspend cancellations and deadlines are shown separately in
