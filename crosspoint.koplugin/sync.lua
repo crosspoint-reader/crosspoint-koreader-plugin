@@ -1,5 +1,7 @@
 -- Pure request construction and SQLite reads, kept separate from the menu/network UI.
-local Sync = { MAX_PAGES = 20000 }
+-- History goes up in batches: the server merges each one with the records it already has,
+-- so a large book never has to fit in one request.
+local Sync = { MAX_PAGES = 20000, HISTORY_BATCH = 1000, HISTORY_TIMEOUT = 60, FAILURES_IN_A_ROW = 3 }
 
 function Sync.server(value)
     local server = value:match("^%s*(.-)%s*$"):gsub("/+$", "")
@@ -38,13 +40,25 @@ function Sync.payload(conn, book, timezone)
         GROUP BY p.page, p.total_pages, p.start_time ORDER BY p.start_time, p.page, p.total_pages LIMIT %d]], book.md5, Sync.MAX_PAGES + 1))
     local pages = {}
     if rows then
-        if #rows.page > Sync.MAX_PAGES then error("This book exceeds 20,000 page records. Use the history-file importer.") end
+        if #rows.page > Sync.MAX_PAGES then error("This book exceeds 20,000 page records. Use the history-file importer.", 0) end
         for i = 1, #rows.page do
             pages[i] = { page = tonumber(rows.page[i]), total_pages = tonumber(rows.total_pages[i]),
                 start_time = tonumber(rows.start_time[i]), duration = tonumber(rows.duration[i]) }
         end
     end
     return { version = 1, book = book, timezone = timezone, pages = pages }
+end
+
+-- The book's status goes with its last batch, after all of its history has arrived.
+function Sync.batches(payload, size)
+    local batches = {}
+    for first = 1, #payload.pages, size do
+        local pages = {}
+        for i = first, math.min(first + size - 1, #payload.pages) do pages[#pages + 1] = payload.pages[i] end
+        batches[#batches + 1] = { version = payload.version, book = payload.book, timezone = payload.timezone, pages = pages }
+    end
+    batches[#batches].summary = payload.summary
+    return batches
 end
 
 local function isDate(value)

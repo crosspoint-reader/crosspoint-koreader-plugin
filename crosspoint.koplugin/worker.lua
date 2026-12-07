@@ -12,7 +12,7 @@ local Annotations = dofile(plugin_dir .. "/annotations.lua")
 return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint, all_annotations, current)
     local conn, looper, ok_result, error_result
     local synced = 0
-    local skipped, annotation_skipped = {}, {}
+    local skipped, failed, annotation_skipped = {}, {}, {}
     local annotation_books, annotation_updates = 0, 0
     local function acknowledged()
         checkpoint({ ok = false, result = "Sync interrupted. Retry after the next Progress sync.",
@@ -83,21 +83,12 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
                     if automatic or snapshot then return end
                     error("No recorded reading history to sync.", 0)
                 end
-                for _, book in ipairs(books) do
-                    conn = SQ3.open(path)
-                    conn:exec("PRAGMA query_only=ON;")
-                    -- shortcut: read whole books to detect changes; add incremental batches if large libraries make this slow.
-                    local payload = Sync.payload(conn, book, settings.timezone)
-                    conn:close()
-                    conn = nil
-                    if #payload.pages == 0 then error("Reading history changed during sync. Retry Sync now.", 0) end
-                    local fingerprint = Sync.fingerprint(md5(JSON.encode(payload)), summaries[book.md5], sent[book.md5], all_known)
-                    payload.summary = summaries[book.md5]
-                    local body = JSON.encode(payload)
-                    if not automatic or sent[book.md5] ~= fingerprint then
+                -- Sends one book's history, batch by batch. Returns false for an import conflict.
+                local function sendHistory(book, payload)
+                    for _, batch in ipairs(Sync.batches(payload, Sync.HISTORY_BATCH)) do
                         local response = coroutine.yield(client:fetch(settings.server .. "/api/v1/stats/koreader", {
-                            method = "POST", body = body,
-                            connect_timeout = 10, request_timeout = 30, allow_redirects = false,
+                            method = "POST", body = JSON.encode(batch),
+                            connect_timeout = 10, request_timeout = Sync.HISTORY_TIMEOUT, allow_redirects = false,
                             on_headers = function(headers)
                                 headers:add("Content-Type", "application/json")
                                 headers:add("x-auth-user", settings.username)
@@ -106,17 +97,51 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
                         }))
                         if response.error then error(Sync.connectionError(response), 0) end
                         local decoded, result = pcall(JSON.decode, response.body or "")
-                        if response.code == 409 then
-                            -- Preserve legacy totals; one conflicting book must not block the library.
-                            skipped[#skipped + 1] = book.title
-                        elseif response.code ~= 200 then
+                        -- Preserve legacy totals; one conflicting book must not block the library.
+                        if response.code == 409 then return false end
+                        if response.code ~= 200 then
                             local detail = decoded and type(result) == "table" and type(result.message) == "string" and result.message:sub(1, 500)
-                            error(book.title .. ": " .. (detail or ("Server returned HTTP " .. tostring(response.code) .. ". Check your account and server version.")), 0)
-                        else
-                            if not decoded or not Sync.acknowledged(result, payload) then error("Server did not acknowledge the history. Update CrossPoint Sync and retry.", 0) end
-                            sent[book.md5] = fingerprint
-                            synced = synced + 1
-                            acknowledged()
+                            error(detail or ("Server returned HTTP " .. tostring(response.code) .. ". Check your account and server version."), 0)
+                        end
+                        if not decoded or not Sync.acknowledged(result, batch) then error("Server did not acknowledge the history. Update CrossPoint Sync and retry.", 0) end
+                    end
+                    return true
+                end
+                local in_a_row = 0
+                for _, book in ipairs(books) do
+                    conn = SQ3.open(path)
+                    conn:exec("PRAGMA query_only=ON;")
+                    -- shortcut: read whole books to detect changes; read only new records if large libraries make this slow.
+                    local read, payload = pcall(Sync.payload, conn, book, settings.timezone)
+                    conn:close()
+                    conn = nil
+                    local sent_ok, outcome = true, nil
+                    if not read then
+                        sent_ok, outcome = false, payload
+                    elseif #payload.pages == 0 then
+                        sent_ok, outcome = false, "Reading history changed during sync. Retry Sync now."
+                    else
+                        local fingerprint = Sync.fingerprint(md5(JSON.encode(payload)), summaries[book.md5], sent[book.md5], all_known)
+                        payload.summary = summaries[book.md5]
+                        if not automatic or sent[book.md5] ~= fingerprint then
+                            sent_ok, outcome = pcall(sendHistory, book, payload)
+                            if sent_ok and outcome then
+                                sent[book.md5] = fingerprint
+                                synced = synced + 1
+                                acknowledged()
+                            elseif sent_ok then
+                                skipped[#skipped + 1] = book.title
+                            end
+                        end
+                    end
+                    if sent_ok then
+                        in_a_row = 0
+                    else
+                        -- One book that fails doesn't stop the others; several in a row means every book would.
+                        failed[#failed + 1] = book.title .. ": " .. tostring(outcome)
+                        in_a_row = in_a_row + 1
+                        if in_a_row >= Sync.FAILURES_IN_A_ROW then
+                            error(tostring(in_a_row) .. " books in a row could not sync, so later books were not tried.", 0)
                         end
                     end
                 end
@@ -129,8 +154,13 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
     if conn then pcall(function() conn:close() end) end
     if looper then pcall(function() looper:close() end) end
     if ok then ok, err = ok_result, error_result end
+    local retry = "Your history is still on this reader. Retry Sync now; already received records will not be counted twice."
     local result = ok and (all_annotations and "Annotation backfill complete." or (tostring(synced) .. " books of history synced to CrossPoint."))
-        or (tostring(synced) .. " books synced before stopping.\n\n" .. tostring(err or "Upload worker stopped unexpectedly.") .. "\n\nYour history is still on this reader. Retry Sync now; already received records will not be counted twice.")
+        or (tostring(synced) .. " books synced before stopping.\n\n" .. tostring(err or "Upload worker stopped unexpectedly.") .. "\n\n" .. retry)
+    if #failed > 0 then
+        result = result .. "\n\nCould not sync history for " .. tostring(#failed) .. " books:\n" .. table.concat(failed, "\n")
+        if ok then result = result .. "\n\n" .. retry end
+    end
     if not ok and all_annotations then
         result = "Annotation backfill stopped.\n\n" .. tostring(err or "Upload worker stopped unexpectedly.")
             .. "\n\nReader data is unchanged. Run Sync all highlights and bookmarks again; acknowledged batches will not be resent."
@@ -143,5 +173,5 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
     if #annotation_skipped > 0 then
         result = result .. "\n\nSkipped annotation books (saved data unchanged):\n" .. table.concat(annotation_skipped, "\n")
     end
-    return { ok = ok == true, result = result, sent = sent, annotation_sent = annotation_sent }
+    return { ok = ok == true and #failed == 0, result = result, sent = sent, annotation_sent = annotation_sent }
 end

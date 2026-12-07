@@ -28,7 +28,9 @@ highlight connectors and microblog posting settings.
 6. Keep using normal **Progress sync → Push progress**. After a successful push,
    stats upload automatically, including historical reading for all books on the
    first sync. Later uploads skip books whose history has already been acknowledged.
-   A first sync can take a while for a large library.
+   A first sync can take a while for a large library. Each book's history goes up
+   in batches of 1,000 records. A book that fails is listed in **Last sync result**
+   and the sync moves on to the next book; three failures in a row stop the run.
 
 Books you mark Finished in KOReader are marked Finished on the server, dated by
 the day KOReader saved the mark. Automatic syncs send the open book's mark; **Sync
