@@ -92,7 +92,7 @@ package.preload["turbo"] = function() return { async = { HTTPClient = function(o
     return { fetch = function(_, url, request)
         local annotation = url:find("/api/v1/clippings/") or url:find("/api/v1/bookmarks/")
         assert(annotation or url == settings.server .. "/api/v1/stats/koreader")
-        assert(request.allow_redirects == false and request.request_timeout == 30)
+        assert(request.allow_redirects == false and request.request_timeout == (annotation and 30 or Sync.HISTORY_TIMEOUT))
         assert(request.method == (annotation and "PUT" or "POST") and request.body == encoded_body)
         local headers = { add = function(self, key, value) self[key] = value end }
         request.on_headers(headers)
@@ -235,7 +235,61 @@ plugin, thread = start()
 local resumed, awaited = coroutine.resume(thread, { code = 200, body = { version = 1, document = hash, accepted = 2 } })
 assert(resumed and awaited == "http-await" and #posted == 2)
 assert(coroutine.resume(thread, { code = 500, body = {} }))
-assert(closed and not plugin.busy and shown[#shown].text:find("1 books synced before stopping"))
+-- A book that fails is reported, and the books after it are still sent.
+assert(closed and not plugin.busy and plugin.sent[hash] and not plugin.sent[string.rep("b", 32)])
+assert(shown[#shown].text:find("1 books of history synced", 1, true))
+assert(shown[#shown].text:find("Could not sync history for 1 books:\nSecond book: Server returned HTTP 500", 1, true))
+
+-- Large books go up in batches; the status rides on the last one and the book counts once all are acknowledged.
+reset()
+books.md5[2], books.title[2], books.authors[2] = nil, nil, nil
+local small_pages = pages
+pages = { page = {}, total_pages = {}, start_time = {}, duration = {} }
+for i = 1, 2500 do
+    pages.page[i], pages.total_pages[i], pages.start_time[i], pages.duration[i] = i, 3000, 1762041600 + i * 60, 30
+end
+library_summaries = function() return { [hash] = done } end
+plugin, thread = start()
+assert(#posted[1].pages == 1000 and posted[1].pages[1].page == 1 and posted[1].summary == nil)
+assert(select(2, coroutine.resume(thread, { code = 200, body = { version = 1, document = hash, accepted = 1000 } })) == "http-await")
+assert(#posted[2].pages == 1000 and posted[2].pages[1].page == 1001 and posted[2].summary == nil and not plugin.sent[hash])
+assert(select(2, coroutine.resume(thread, { code = 200, body = { version = 1, document = hash, accepted = 1000 } })) == "http-await")
+assert(#posted[3].pages == 500 and posted[3].pages[500].page == 2500 and posted[3].summary == done)
+assert(coroutine.resume(thread, { code = 200, body = { version = 1, document = hash, accepted = 500 } }))
+assert(coroutine.status(thread) == "dead" and #posted == 3 and plugin.sent[hash]:find("|complete", 1, true))
+assert(shown[#shown].text:find("1 books of history synced", 1, true))
+library_summaries = nil
+
+-- A batch that times out leaves its book unacknowledged and moves on to the next book.
+reset()
+books.md5[2], books.title[2], books.authors[2] = string.rep("b", 32), "Second book", "Author"
+plugin, thread = start()
+assert(coroutine.resume(thread, { code = 200, body = { version = 1, document = hash, accepted = 1000 } }))
+local _, next_request = coroutine.resume(thread, { error = { code = -6, message = "Request timed out after 60 secs" } })
+assert(next_request == "http-await" and posted[3].book.md5 == string.rep("b", 32))
+assert(coroutine.resume(thread, { code = 200, body = { version = 1, document = string.rep("b", 32), accepted = 1000 } }))
+assert(coroutine.resume(thread, { code = 200, body = { version = 1, document = string.rep("b", 32), accepted = 1000 } }))
+assert(coroutine.resume(thread, { code = 200, body = { version = 1, document = string.rep("b", 32), accepted = 500 } }))
+assert(coroutine.status(thread) == "dead" and not plugin.sent[hash] and plugin.sent[string.rep("b", 32)])
+assert(shown[#shown].text:find("1 books of history synced", 1, true))
+assert(shown[#shown].text:find("A book: Connection failed (code -6): Request timed out after 60 secs", 1, true))
+assert(saved.last_sync:find("Retry Sync now", 1, true))
+pages = small_pages
+
+-- Failures in a row mean every book would fail, so the run stops instead of trying the rest.
+reset()
+for i, letter in ipairs({ "b", "c", "d" }) do
+    books.md5[i + 1], books.title[i + 1], books.authors[i + 1] = string.rep(letter, 32), "Book " .. letter, "Author"
+end
+plugin, thread = start()
+for _ = 1, Sync.FAILURES_IN_A_ROW do
+    assert(coroutine.resume(thread, { code = 400, body = { message = "Choose a valid time zone." } }))
+end
+assert(coroutine.status(thread) == "dead" and #posted == 3 and not plugin.busy)
+assert(shown[#shown].text:find("0 books synced before stopping.\n\n3 books in a row could not sync", 1, true))
+assert(shown[#shown].text:find("Could not sync history for 3 books:\nA book: Choose a valid time zone.", 1, true))
+assert(not shown[#shown].text:find("Book d", 1, true))
+for i = 2, 4 do books.md5[i], books.title[i], books.authors[i] = nil, nil, nil end
 
 
 -- Normal KOSync success starts background stats without replacing its callback.

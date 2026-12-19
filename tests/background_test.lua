@@ -52,12 +52,14 @@ package.preload["ui/uimanager"] = function() return {
 package.preload["json"] = function() return {
     encode = function(result)
         if result.result and result.result:find("Background sync failed:", 1, true) then return "error:" .. result.result end
-        return result.ok and "complete" or "checkpoint"
+        if result.ok then return "complete" end
+        return result.progress and ("checkpoint:" .. result.progress) or "checkpoint"
     end,
     decode = function(value)
         if value:sub(1, 6) == "error:" then return { ok = false, result = value:sub(7) } end
-        assert(value == "complete" or value == "checkpoint", "invalid result")
-        return { ok = value == "complete", result = value, sent = { acknowledged = true }, annotation_sent = {} }
+        local progress = tonumber(value:match("^checkpoint:(%d+)$"))
+        assert(value == "complete" or value == "checkpoint" or progress, "invalid result")
+        return { ok = value == "complete", result = value, sent = { acknowledged = true }, annotation_sent = {}, progress = progress }
     end,
 } end
 local template = (os.getenv("TMPDIR") or "/tmp") .. "/crosspoint-settings-XXXXXX"
@@ -143,6 +145,26 @@ fake_time = fake_time + 301
 pump(function() return result ~= nil end)
 os.time = original_time
 assert(not result.ok and not Background.running())
+
+-- A worker that keeps getting uploads acknowledged earns five more minutes each time;
+-- one that then acknowledges nothing for five minutes is stopped.
+result = nil
+fake_time = original_time()
+os.time = function() return fake_time end
+assert(Background.start(function(checkpoint)
+    checkpoint({ ok = false, result = "checkpoint", sent = {}, annotation_sent = {}, progress = 1 })
+    C.usleep(3000000)
+    return { ok = true }
+end, function(value) result = value end))
+C.usleep(150000)
+fake_time = fake_time + 301
+local tick = now() + 0.5
+pump(function() return now() > tick end)
+assert(Background.running() and not result, "A job making progress was stopped")
+fake_time = fake_time + 301
+pump(function() return result ~= nil end)
+os.time = original_time
+assert(not result.ok and result.result:find("no progress for five minutes", 1, true) and not Background.running())
 
 -- Reporting a checkpoint failure must not depend on that same broken writer.
 result = nil

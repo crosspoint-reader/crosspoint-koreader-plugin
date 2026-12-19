@@ -80,9 +80,26 @@ function Background.start(work, complete)
     end
     local job = { pid = pid, started = os.time() }
     active = job
+    -- The worker counts acknowledged uploads in its checkpoints. A job is stopped only after
+    -- five minutes with nothing acknowledged, so a long upload that keeps going can finish.
+    local function progress()
+        local file = io.open(path, "r")
+        if not file then return end
+        local contents = file:read("*a")
+        file:close()
+        local ok, decoded = pcall(JSON.decode, contents)
+        return ok and type(decoded) == "table" and type(decoded.progress) == "number" and decoded.progress or nil
+    end
     local function poll()
         if not ffiUtil.isSubProcessDone(pid) then
-            if os.time() - job.started >= 300 then Background.cancel("Sync exceeded the five-minute limit. Retry to continue uploading.") end
+            if os.time() - job.started >= 300 then
+                local count = progress()
+                if count and count ~= job.progress then
+                    job.progress, job.started = count, os.time()
+                else
+                    Background.cancel("Sync made no progress for five minutes. Retry to continue uploading.")
+                end
+            end
             UIManager:scheduleIn(0.25, poll)
             return
         end
