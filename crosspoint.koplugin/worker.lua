@@ -176,5 +176,6 @@ return function(settings, sent, annotation_sent, snapshot, automatic, checkpoint
     if #annotation_skipped > 0 then
         result = result .. "\n\nSkipped annotation books (saved data unchanged):\n" .. table.concat(annotation_skipped, "\n")
     end
-    return { ok = ok == true and #failed == 0, result = result, sent = sent, annotation_sent = annotation_sent }
+    local ok_all = ok == true and #failed == 0
+    return { ok = ok_all, complete = ok_all and synced > 0 and #skipped == 0, result = result, sent = sent, annotation_sent = annotation_sent }
 end

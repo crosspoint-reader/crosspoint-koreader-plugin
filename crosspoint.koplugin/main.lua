@@ -1,4 +1,5 @@
 local DataStorage = require("datastorage")
+local Dispatcher = require("dispatcher")
 local InfoMessage = require("ui/widget/infomessage")
 local LuaSettings = require("luasettings")
 local MultiInputDialog = require("ui/widget/multiinputdialog")
@@ -21,8 +22,20 @@ function CrossPoint:init()
     self.settings = self.config:readSetting("settings", {})
     self.sent = self.config:readSetting("sent", {})
     self.annotation_sent = self.config:readSetting("annotation_sent", {})
+    self:onDispatcherRegisterActions()
     self.ui.menu:registerToMainMenu(self)
     self:hookProgressSync()
+end
+
+-- Lets gestures and profiles start a full sync.
+function CrossPoint:onDispatcherRegisterActions()
+    Dispatcher:registerAction("crosspoint_sync_history",
+        { category = "none", event = "CrossPointSyncHistory", title = _("CrossPoint: sync all reading history"), general = true })
+end
+
+function CrossPoint:onCrossPointSyncHistory()
+    self:sync(false, false, true)
+    return true
 end
 
 function CrossPoint:hookProgressSync()
@@ -114,9 +127,21 @@ function CrossPoint:setup()
     dialog:onShowKeyboard()
 end
 
-function CrossPoint:sync(automatic, all_annotations)
+-- Replaces the previous sync message, so a quick sync does not stack them.
+function CrossPoint:notify(text, timeout)
+    if self.message then UIManager:close(self.message) end
+    self.message = InfoMessage:new{ text = text, timeout = timeout }
+    UIManager:show(self.message)
+end
+
+-- brief: a full success only shows a short message, so it does not cover the page.
+function CrossPoint:sync(automatic, all_annotations, brief)
     if self.busy then
-        if automatic then self.pending_auto = true end
+        if automatic then
+            self.pending_auto = true
+        else
+            self:notify(_("A CrossPoint sync is already running."), 3)
+        end
         return
     end
     if not self.settings.server or not self.settings.userkey then
@@ -125,9 +150,9 @@ function CrossPoint:sync(automatic, all_annotations)
     end
     if automatic then
         if not NetworkMgr:isOnline() then return end
-    elseif NetworkMgr:willRerunWhenOnline(function() self:sync(false, all_annotations) end) then return end
+    elseif NetworkMgr:willRerunWhenOnline(function() self:sync(false, all_annotations, brief) end) then return end
     if Background.running() then
-        if not automatic then UIManager:show(InfoMessage:new{ text = _("A CrossPoint sync is already running."), timeout = 3 }) end
+        if not automatic then self:notify(_("A CrossPoint sync is already running."), 3) end
         return
     end
     local captured, snapshot = pcall(function()
@@ -138,7 +163,7 @@ function CrossPoint:sync(automatic, all_annotations)
         return Annotations.snapshot(self.ui, md5)
     end)
     if not captured then
-        UIManager:show(InfoMessage:new{ text = tostring(snapshot), timeout = automatic and 5 or nil })
+        self:notify(tostring(snapshot), automatic and 5 or nil)
         return
     end
     local current = self.current_summary
@@ -164,10 +189,12 @@ function CrossPoint:sync(automatic, all_annotations)
             config:saveSetting("last_sync", result.result)
             config:flush()
         end
-        if not automatic then
-            UIManager:show(InfoMessage:new{ text = result.result })
+        if brief and result.complete then
+            self:notify(_("Reading history synced."), 3)
+        elseif not automatic then
+            self:notify(result.result)
         elseif not result.ok then
-            UIManager:show(InfoMessage:new{ text = _("Progress synced, but history or annotations could not sync. See CrossPoint Sync → Last sync result. Sync will retry after the next successful Progress sync."), timeout = 5 })
+            self:notify(_("Progress synced, but history or annotations could not sync. See CrossPoint Sync → Last sync result. Sync will retry after the next successful Progress sync."), 5)
         end
         if self.pending_auto then
             self.pending_auto = nil
@@ -176,9 +203,9 @@ function CrossPoint:sync(automatic, all_annotations)
     end)
     if not started then
         self.busy = false
-        UIManager:show(InfoMessage:new{ text = tostring(start_error), timeout = automatic and 5 or nil })
+        self:notify(tostring(start_error), automatic and 5 or nil)
     elseif not automatic then
-        UIManager:show(InfoMessage:new{ text = _("Sync started in the background. You can keep reading."), timeout = 3 })
+        self:notify(_("Sync started in the background. You can keep reading."), 3)
     end
 end
 
