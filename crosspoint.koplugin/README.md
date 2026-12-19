@@ -76,6 +76,9 @@ now** for an explicit full backfill/retry, including after clearing server data.
 Acknowledged book fingerprints persist across restarts; the manual action bypasses
 them. You do not need to open the plugin menu for everyday syncing.
 
+To start this sync with a gesture or from a profile, choose **CrossPoint: sync
+all reading history** under **General** in KOReader's action list.
+
 For books to match existing Progress sync entries, use its binary/content checksum
 method rather than filename matching. You can merge pre-existing duplicates in the
 CrossPoint library.

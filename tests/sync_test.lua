@@ -52,7 +52,7 @@ end
 reset()
 local UI = {
     show = function(_, message) shown[#shown + 1] = message end,
-    close = function() end,
+    close = function(_, message) if message then message.closed = true end end,
     initLooper = function() end,
     nextTick = function(_, callback) next_tick = callback end,
     setInputTimeout = function() timeout = true end,
@@ -86,6 +86,8 @@ end, decode = function(value) return value end } end
 package.preload["lua-ljsqlite3/init"] = function() return { open = function() return conn end } end
 package.preload["libs/libkoreader-lfs"] = function() return { attributes = function() return "file" end } end
 package.preload["ffi/sha2"] = function() return { md5 = function(value) return value end } end
+local actions = {}
+package.preload["dispatcher"] = function() return { registerAction = function(_, name, action) actions[name] = action end } end
 package.preload["gettext"] = function() return function(s) return s end end
 package.preload["turbo"] = function() return { async = { HTTPClient = function(options)
     assert(options.verify_ca == true and options.ca_path:match("cacert.pem$"))
@@ -170,6 +172,45 @@ assert(coroutine.resume(thread, { code = 200, body = { version = 1, document = h
 assert(coroutine.status(thread) == "dead" and closed and not timeout and not plugin.busy)
 assert(shown[#shown].text:find("1 books of history synced to CrossPoint.", 1, true))
 assert(shown[#shown].text:find("Annotation books checked: 0; acknowledged changes: 0.", 1, true))
+
+-- A gesture or profile starts a full sync. Success is brief; skipped books and errors show the full result.
+for _, case in ipairs({
+    { response = { code = 200, body = { version = 1, document = hash, accepted = 2 } }, text = "Reading history synced.", timeout = 3 },
+    { response = { code = 409, body = {} }, text = "Skipped history for 1 books" },
+    { response = { code = 500, body = {} }, text = "Could not sync history for 1 books" },
+    { response = { code = 200, body = { version = 1, document = hash, accepted = 2 } }, second = { code = 500, body = {} },
+        text = "1 books of history synced to CrossPoint.\n\nCould not sync history for 1 books" },
+}) do
+    reset()
+    if case.second then books.md5[2], books.title[2], books.authors[2] = string.rep("b", 32), "Second book", "Author" end
+    plugin = instance()
+    local action = actions.crosspoint_sync_history
+    assert(action.general and action.category == "none" and action.title)
+    local event = "on" .. action.event
+    assert(plugin[event](plugin) == true and plugin.busy and queued)
+    assert(shown[#shown].text:find("Sync started", 1, true))
+    plugin[event](plugin)
+    assert(shown[#shown].text == "A CrossPoint sync is already running." and not plugin.pending_auto)
+    thread = coroutine.create(queued)
+    assert(coroutine.resume(thread))
+    assert(coroutine.resume(thread, case.response))
+    if case.second then assert(coroutine.resume(thread, case.second)) end
+    assert(not plugin.busy and shown[#shown].text:find(case.text, 1, true) and shown[#shown].timeout == case.timeout)
+    -- Each message replaces the previous one.
+    for i, message in ipairs(shown) do assert((message.closed or false) == (i < #shown)) end
+    books.md5[2], books.title[2], books.authors[2] = nil, nil, nil
+end
+-- Nothing sent (no recorded history, a book open) is not reported as synced.
+reset()
+local all_books = { books.md5, books.title, books.authors }
+books.md5, books.title, books.authors = {}, {}, {}
+plugin = instance()
+plugin.reader_closed, plugin.annotation_snapshot = true, { document = hash, clippings = {}, bookmarks = {} }
+plugin:onCrossPointSyncHistory()
+thread = coroutine.create(queued)
+assert(coroutine.resume(thread))
+assert(#posted == 0 and shown[#shown].text:find("0 books of history synced", 1, true) and not shown[#shown].timeout)
+books.md5, books.title, books.authors = all_books[1], all_books[2], all_books[3]
 
 -- A full sync sends each book's KOReader status; automatic syncs keep it and send the open book's.
 reset()
