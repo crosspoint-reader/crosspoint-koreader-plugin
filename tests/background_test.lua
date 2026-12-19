@@ -9,7 +9,6 @@ struct timeval { long tv_sec; int tv_usec; };
 int gettimeofday(struct timeval *, void *);
 char *mkdtemp(char *); int rmdir(const char *);
 int mkstemps(char *, int); int close(int);
-long write(int, const void *, unsigned long);
 ]]
 -- Do not invent constants absent from KOReader's ffi/posix_h.lua.
 assert(not pcall(function() return ffi.C.O_EXCL end))
@@ -21,11 +20,6 @@ local function now()
 end
 local processes, tasks = {}, {}
 local process_api = {
-    writeToFD = function(fd, data, close_fd)
-        local written = C.write(fd, data, #data)
-        if close_fd then C.close(fd) end
-        return written == #data
-    end,
     runInSubProcess = function(work)
         local pid = C.fork()
         if pid == 0 then
@@ -113,6 +107,21 @@ assert(not Background.start(function() error("duplicate worker") end, function()
 local beats = pump(function() return result ~= nil end)
 assert(beats >= 30 and result.ok and result.sent.acknowledged and not Background.running())
 
+-- Old Kindles have no mkstemps at all (issue #2).
+package.loaded["ffi"] = setmetatable({ C = setmetatable({}, { __index = function(_, name)
+    if name == "mkstemps" then error("undefined symbol: mkstemps") end
+    return C[name]
+end }) }, { __index = ffi })
+local OldKindle = dofile("crosspoint.koplugin/background.lua")
+package.loaded["ffi"] = ffi
+result = nil
+assert(OldKindle.start(function(checkpoint)
+    checkpoint({ ok = false })
+    return { ok = true }
+end, function(value) result = value end))
+pump(function() return result ~= nil end)
+assert(result.ok and result.sent.acknowledged, result.result)
+
 -- Suspending cancels a blocked request, preserving previously acknowledged work.
 result = nil
 assert(Background.start(function(checkpoint)
@@ -146,12 +155,12 @@ assert(not result.ok and not Background.running())
 
 -- Reporting a checkpoint failure must not depend on that same broken writer.
 result = nil
-local original_write = process_api.writeToFD
-process_api.writeToFD = function(fd) C.close(fd); return false end
+local original_rename = os.rename
+os.rename = function() return nil, "Could not write sync checkpoint." end
 assert(Background.start(function() return { ok = true } end, function(value) result = value end))
 pump(function() return result ~= nil end)
 assert(not result.ok and result.result:find("Could not write sync checkpoint", 1, true))
-process_api.writeToFD = original_write
+os.rename = original_rename
 
 process_api.runInSubProcess = function() return false, "fork unavailable" end
 assert(not Background.start(function() end, function() end))
