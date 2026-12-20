@@ -50,15 +50,12 @@ function Background.start(work, complete)
     local spawned, pid, err = pcall(ffiUtil.runInSubProcess, function()
         local function checkpoint(result)
             local encoded = JSON.encode(result)
-            -- KOReader exposes mkstemps, but not the O_EXCL open flag.
-            local template = path .. ".XXXXXX"
-            local name = ffi.new("char[?]", #template + 1, template)
-            local fd = ffi.C.mkstemps(name, 0)
-            assert(fd >= 0, "Could not create private sync checkpoint.")
-            local staging = ffi.string(name)
-            local written = ffiUtil.writeToFD(fd, encoded, true)
-            local renamed, rename_error
-            if written then renamed, rename_error = os.rename(staging, path) end
+            local staging = path .. ".tmp"
+            local file = assert(io.open(staging, "w"))
+            local written, write_error = file:write(encoded)
+            local closed, close_error = file:close()
+            local renamed, rename_error = nil, write_error or close_error
+            if written and closed then renamed, rename_error = os.rename(staging, path) end
             if not renamed then
                 os.remove(staging)
                 error(rename_error or "Could not write sync checkpoint.")
