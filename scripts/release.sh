@@ -32,7 +32,7 @@ trap 'rm -f "$notes"' EXIT
 cat > "$notes" <<NOTES
 Install by extracting crosspoint-koreader.zip into KOReader's plugins folder and restarting KOReader. The plugin is now named **CrossPoint Sync**, with **Last sync result** in its menu. Existing account settings are preserved.
 
-Fixes sync failing on old Kindles such as the Kindle Keyboard with "undefined symbol: mkstemps" (crosspoint-reader/crosspoint-koreader-plugin#2). The sync progress file is now written without mkstemps, which those devices lack. Not yet tested on a real Kindle Keyboard. Thanks to @eszter007.
+Fixes sync failing on old Kindles such as the Kindle Keyboard with "undefined symbol: mkstemps" (crosspoint-reader/crosspoint-koreader-plugin#2). The sync progress file is now written without mkstemps, which those devices lack. Confirmed working on a Kindle by a user. Thanks to @eszter007.
 
 Large reading histories now upload (crosspoint-reader/crosspoint-sync#176). Each book's history used to go up in one request with a 30-second timeout; a large book on a slow device, network or server timed out, and that first failure stopped the whole run with "0 books synced". History now goes up in batches of 1,000 records, each with a 60-second timeout. A book that fails is listed in **Last sync result** and the sync moves on to the next book; three failures in a row stop the run, because then every book would fail. A sync is now stopped only after five minutes with nothing acknowledged, instead of five minutes in total, so a long upload that keeps going can finish. Retrying resends the whole book and the server ignores records it already has. Works with every supported server version.
 
