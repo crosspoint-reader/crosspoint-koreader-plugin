@@ -444,7 +444,15 @@ local snapshot = Annotations.snapshot(ui, function(value) return value end)
 local clipping_id, clipping = next(snapshot.clippings)
 local bookmark_id, bookmark = next(snapshot.bookmarks)
 assert(clipping.text == "A quotation" and clipping.note == "A note")
+assert(clipping.source_order == 1)
 assert(bookmark.xpath == "/p/2" and bookmark.percentage == .25)
+local out_of_creation_order = Annotations.snapshot(annotation_ui({
+    { datetime = "2026-11-13 12:01:00", drawer = "lighten", page = "/p/1", pos0 = "/p/1.0", pos1 = "/p/1.9", text = "First" },
+    { datetime = "2026-11-13 12:00:00", drawer = "lighten", page = "/p/2", pos0 = "/p/2.0", pos1 = "/p/2.9", text = "Second" },
+}), function(value) return value end)
+for _, item in pairs(out_of_creation_order.clippings) do
+    assert(item.source_order == (item.text == "First" and 1 or 2))
+end
 entries[1].text, entries[1].note = "Edited quotation", "Edited note"
 local edited = Annotations.snapshot(ui, function(value) return value end)
 assert(edited.clippings[clipping_id].text == "Edited quotation")

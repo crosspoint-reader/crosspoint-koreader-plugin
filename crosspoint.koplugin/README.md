@@ -114,7 +114,8 @@ checks only the open book's annotations. Use it while a book is open to force a
 resend of its annotations, including after clearing server data.
 
 Highlights retain text, notes, chapter and color. They appear as clippings in the
-app. Bookmark uploads retain the KOReader location, percentage and a summary
+app in KOReader's reading order after the next annotation sync. Bookmark uploads
+retain the KOReader location, percentage and a summary
 (up to the server's 256-character limit). EPUB bookmark locations are native
 XPointers; PDF bookmark locations are page numbers encoded as strings. Future
 firmware must interpret the location format for the document. KOReader highlight
