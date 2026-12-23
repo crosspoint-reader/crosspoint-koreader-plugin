@@ -21,7 +21,7 @@ function Annotations.fromSaved(document, entries, page_count, hash, resolve_page
     end
     local result = { document = document:lower(), clippings = {}, bookmarks = {} }
     assert(type(entries) == "table", "No modern annotations found. Open this book once in KOReader to migrate its saved annotations.")
-    for _, a in ipairs(entries) do
+    for order, a in ipairs(entries) do
         local highlight = a.drawer ~= nil
         local kind = highlight and "clippings" or "bookmarks"
         -- Text and notes can change; creation time and anchors identify the annotation.
@@ -32,6 +32,7 @@ function Annotations.fromSaved(document, entries, page_count, hash, resolve_page
             assert(type(a.text) == "string" and #a.text > 0 and #a.text <= 4096, "Highlight must contain 1–4096 bytes of text.")
             assert(not a.note or #a.note <= 4096, "Highlight note exceeds 4096 bytes.")
             item.spine = 0
+            item.source_order = order
             item.text, item.note, item.color, item.chapter = a.text, a.note or "", a.color or "", a.chapter
             -- shortcut: KOReader page/word coordinates differ from firmware; upload text without invented layout anchors.
         else
